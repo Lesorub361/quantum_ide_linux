@@ -1,3 +1,5 @@
+import 'dart:io'; // used by `pid` in the process list
+
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';

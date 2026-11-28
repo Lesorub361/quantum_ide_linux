@@ -25,9 +25,14 @@
 - Android SDK health-check и `fixAndroidSdk()` в `environment_service.dart`: на Linux
   окружение проверяется через `$PATH`, а недостающие инструменты предлагается ставить
   через `scripts/linux/install_deps.sh` (без привилегированных apt-команд из GUI);
-- устаревший тест `test/ai_agent_mcp_test.dart` (импортировал несуществующие
-  `mcp_catalog.dart` / `mcp_service.dart`) переименован в `.disabled`, чтобы
-  `flutter test` в CI не падал на наследии Android-ветки.
+- устаревшие тесты `ai_agent_mcp_test.dart`, `agent_engine_test.dart` и
+  `crdt_sync_service_test.dart` (ссылаются на несуществующие API) переименованы в
+  `.disabled`; добавлен `test/linux_smoke_test.dart` — он проверяет нативные пути
+  и работает в CI;
+- неиспользуемые файлы с битыми импортами: `notification_service.dart`
+  (Android-уведомления, пакет `flutter_local_notifications` отсутствует в зависимостях),
+  `terminal_selection_overlay.dart` и `terminal_text_selection_modal.dart`
+  (импортировали удалённый `xterm`).
 
 ## Что сохранено (пока)
 
