@@ -4,7 +4,7 @@
 name: quantum_ide
 description: "QuantumIDE Linux - AI-powered IDE for Linux PCs, ARM64 boards and Linux phones (Phosh/Droidian/Mobian)."
 publish_to: 'none'
-version: 1.0.2+3
+version: 1.0.3+4
 
 environment:
   sdk: ^3.11.4

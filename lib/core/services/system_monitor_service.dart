@@ -211,6 +211,6 @@ class SystemMonitorService extends ChangeNotifier {
   }
 }
 
-final systemMonitorProvider = ChangeNotifierProvider<SystemMonitorService>((ref) {
+final systemMonitorProvider = ChangeNotifierProvider.autoDispose<SystemMonitorService>((ref) {
   return SystemMonitorService();
 });
