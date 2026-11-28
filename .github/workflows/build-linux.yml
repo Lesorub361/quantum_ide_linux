@@ -1,4 +1,4 @@
-name: Build Linux Desktop
+name: Build Linux (x64 + arm64)
 
 permissions:
   contents: write
@@ -12,22 +12,28 @@ on:
 
 jobs:
   build:
-    name: Build Linux (${{ matrix.arch }})
+    name: ${{ matrix.arch }} (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
-    continue-on-error: ${{ matrix.arch == 'arm64' }}
     strategy:
       fail-fast: false
       matrix:
         include:
           - arch: x64
             os: ubuntu-latest
-            artifact: quantum_ide-linux-x64
           - arch: arm64
             os: ubuntu-24.04-arm
-            artifact: quantum_ide-linux-arm64
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+
+      - name: Version
+        id: version
+        run: |
+          if [[ "${GITHUB_REF_TYPE}" == "tag" ]]; then
+            echo "value=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
+          else
+            echo "value=1.0.0" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Install Linux build dependencies
         run: |
@@ -38,50 +44,45 @@ jobs:
             libgl1-mesa-dev libxrender-dev libxrandr-dev libglib2.0-dev \
             libsecret-1-dev libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev
 
-      - name: Setup Flutter (x64)
-        if: matrix.arch == 'x64'
+      - name: Setup Flutter
         uses: subosito/flutter-action@v2
         with:
           channel: stable
           flutter-version: '3.50.0'
           cache: true
 
-      - name: Setup Flutter (arm64)
-        if: matrix.arch == 'arm64'
-        run: |
-          git clone --depth 1 -b stable https://github.com/flutter/flutter.git $HOME/flutter
-          echo "$HOME/flutter/bin" >> $GITHUB_PATH
-          git config --global --add safe.directory $HOME/flutter
-
-      - name: Enable Linux Desktop
+      - name: Enable Linux desktop
         run: flutter config --enable-linux-desktop
 
       - name: Get dependencies
         run: flutter pub get
 
-      - name: Build Linux release (${{ matrix.arch }})
+      - name: Build release
         run: flutter build linux --release --no-tree-shake-icons
 
-      - name: Package Linux Bundle
+      - name: Package tar.gz + deb
         run: |
-          if [ -d "build/linux/${{ matrix.arch }}/release/bundle" ]; then
-            cd build/linux/${{ matrix.arch }}/release/bundle
-          else
-            cd build/linux/*/release/bundle
-          fi
-          tar -czvf /tmp/${{ matrix.artifact }}.tar.gz .
+          scripts/linux/package.sh \
+            "build/linux/${{ matrix.arch }}/release/bundle" \
+            "${{ steps.version.outputs.value }}"
 
-      - name: Upload Linux artifact
+      - name: Verify packages
+        run: |
+          ls -lh dist/
+          tar -tzf dist/*.tar.gz | head -5
+          dpkg-deb --info dist/*.deb | head -12
+
+      - name: Upload artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: ${{ matrix.artifact }}
-          path: /tmp/${{ matrix.artifact }}.tar.gz
+          name: quantum_ide-linux-${{ matrix.arch }}
+          path: dist/*
           retention-days: 14
 
       - name: Attach to GitHub Release
         if: github.ref_type == 'tag' && startsWith(github.ref_name, 'v')
         uses: softprops/action-gh-release@v2
         with:
-          files: /tmp/${{ matrix.artifact }}.tar.gz
+          files: dist/*
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

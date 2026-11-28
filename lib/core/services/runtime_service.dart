@@ -14,7 +14,6 @@ import 'package:quantum_ide/core/services/runtime/runtime_network_config.dart';
 import 'package:quantum_ide/core/services/runtime/system_junk_cleaner.dart';
 import 'package:quantum_ide/core/utils/path_mapper.dart';
 import 'package:quantum_ide/core/utils/platform_utils.dart';
-import 'package:quantum_ide/core/services/shizuku_bridge.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 
 export 'package:quantum_ide/core/services/runtime/cleanup_category.dart';
@@ -429,9 +428,6 @@ class RuntimeService extends ChangeNotifier {
         _filesDir = await _channel.invokeMethod('getFilesDir');
         _nativeLibDir = await _channel.invokeMethod('getNativeLibDir');
         debugPrint('RuntimeService: filesDir=$_filesDir, nativeLibDir=$_nativeLibDir');
-        if (Platform.isAndroid) {
-          unawaited(ShizukuBridge.instance.initialize());
-        }
 
         // 0. Remove leftovers of the withdrawn v1.2.211 Ubuntu 24.04 migration
         //    (downloaded image archive). The installed system is left untouched.

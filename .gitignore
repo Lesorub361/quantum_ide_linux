@@ -33,40 +33,26 @@ migrate_working_dir/
 /build/
 /coverage/
 
+# Linux packaging output
+/dist/
+*.tar.gz
+*.deb
+
 # Symbolication related
 app.*.symbols
 
 # Obfuscation related
 app.*.map.json
 
-# Android Studio will place build artifacts here
-/android/app/debug
-/android/app/profile
-/android/app/release
 .quantum/
 *.zip
 *.apk
 *.aab
-android/gradle-8.0-bin.zip
-android/gradle-wrapper.zip
 
-# Signing secrets — whitelist project release key for consistent updates
+# Signing secrets (kept from the fork; unused in the Linux build)
 *.jks
 *.keystore
-!/android/release-key.jks
-!/android/app/release-key.jks
-!/android/key.properties
-!/android/keystore.properties
 
-# Accidental `flutter create` output inside the android/ folder
-/android/android/
-/android/lib/
-/android/pubspec.yaml
-/android/pubspec.lock
-/android/test/
-/android/analysis_options.yaml
-/android/.metadata
-/android/Task
 
 # Local plugins vendored C++ engine and gradle caches
 local_plugins/**/.gradle/

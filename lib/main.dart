@@ -3,7 +3,6 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:permission_handler/permission_handler.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:flutter/foundation.dart';
 import 'package:quantum_ide/core/services/sqlite/sqlite_facade.dart';
@@ -14,7 +13,6 @@ import 'package:quantum_ide/core/services/quick_actions_service.dart';
 import 'package:quantum_ide/core/services/keyboard_sound_service.dart';
 import 'package:quantum_ide/core/services/network_inspector_service.dart';
 import 'package:quantum_ide/core/services/live_telemetry_service.dart';
-import 'package:quantum_ide/core/services/shizuku_bridge.dart';
 
 import 'app.dart';
 
@@ -47,14 +45,9 @@ void main() async {
         debugPrint('LogService init error: $e');
       }
 
-      // Disable Android's Phantom Process Killer as early as possible.
-      if (!kIsWeb && Platform.isAndroid) {
-        unawaited(ShizukuBridge.instance.boostForBuild());
-      }
-
-      // Handle desktop-specific initialization
-      if (!kIsWeb &&
-          (Platform.isLinux || Platform.isWindows || Platform.isMacOS)) {
+      // Linux-only build: no Android runtime, permissions or root bridge.
+      // Handle Linux-specific initialization.
+      if (!kIsWeb && Platform.isLinux) {
         try {
           await _initializeDesktop();
         } catch (e) {
@@ -70,12 +63,6 @@ void main() async {
         unawaited(_initializeSecondaryServices());
       });
 
-      // Request Android permissions asynchronously after UI first frame is mounted
-      if (!kIsWeb && Platform.isAndroid) {
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          _initializeAndroid();
-        });
-      }
     },
     (error, stack) {
       LogService.log('Uncaught Async Error: $error\n$stack');
@@ -84,38 +71,7 @@ void main() async {
   );
 }
 
-/// Initialize Android-specific settings non-blockingly
-Future<void> _initializeAndroid() async {
-  try {
-    // Request notification permission for Android 13+ (POST_NOTIFICATIONS)
-    // so background terminal and foreground session notifications are visible to the user
-    try {
-      if (await Permission.notification.isDenied) {
-        await Permission.notification.request();
-      }
-    } catch (e) {
-      debugPrint('Notification permission error: $e');
-    }
-
-    // Request storage permissions for Android 11+
-    try {
-      if (await Permission.manageExternalStorage.isDenied) {
-        await Permission.manageExternalStorage.request().timeout(
-          const Duration(seconds: 15),
-          onTimeout: () => PermissionStatus.denied,
-        );
-      }
-    } catch (e) {
-      debugPrint('Storage permission error: $e');
-    }
-
-    debugPrint('Android initialization complete');
-  } catch (e) {
-    debugPrint('Android initialization error: $e');
-  }
-}
-
-/// Initialize Desktop-specific settings (Linux, Windows, macOS)
+/// Initialize Linux-specific settings
 Future<void> _initializeDesktop() async {
   try {
     initDesktopSqlite();

@@ -45,12 +45,29 @@ static void my_application_activate(GApplication* application) {
   if (use_header_bar) {
     GtkHeaderBar* header_bar = GTK_HEADER_BAR(gtk_header_bar_new());
     gtk_widget_show(GTK_WIDGET(header_bar));
-    gtk_header_bar_set_title(header_bar, "quantum_ide");
+    gtk_header_bar_set_title(header_bar, "QuantumIDE Linux");
     gtk_header_bar_set_show_close_button(header_bar, TRUE);
     gtk_window_set_titlebar(window, GTK_WIDGET(header_bar));
   } else {
-    gtk_window_set_title(window, "quantum_ide");
+    gtk_window_set_title(window, "QuantumIDE Linux");
   }
+
+  // Linux phones (Phosh/Droidian) and very small displays start in a compact,
+  // maximized layout. QUANTUM_COMPACT=1 forces it on any desktop.
+  gboolean compact_mode = (g_getenv("QUANTUM_COMPACT") != nullptr);
+  const gchar* desktop_env = g_getenv("XDG_CURRENT_DESKTOP");
+  if (desktop_env != nullptr &&
+      (g_strstr_len(desktop_env, -1, "Phosh") != nullptr ||
+       g_strstr_len(desktop_env, -1, "Droidian") != nullptr)) {
+    compact_mode = TRUE;
+  }
+#ifdef GDK_WINDOWING_X11
+  GdkScreen* display_screen = gtk_window_get_screen(window);
+  if (GDK_IS_X11_SCREEN(display_screen) &&
+      gdk_screen_get_width(display_screen) <= 900) {
+    compact_mode = TRUE;
+  }
+#endif
 
   int win_width = 1280;
   int win_height = 720;
@@ -82,6 +99,9 @@ static void my_application_activate(GApplication* application) {
   g_signal_connect_swapped(view, "first-frame", G_CALLBACK(first_frame_cb),
                            self);
   gtk_widget_realize(GTK_WIDGET(view));
+  if (compact_mode) {
+    gtk_window_maximize(window);
+  }
 
   fl_register_plugins(FL_PLUGIN_REGISTRY(view));
 

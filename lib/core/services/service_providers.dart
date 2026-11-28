@@ -4,7 +4,6 @@ import 'build_diagnostics_service.dart';
 import 'editor_performance_service.dart';
 import 'ghost_qa_service.dart';
 import 'live_telemetry_service.dart';
-import 'shizuku_bridge.dart';
 export 'quantum_plugin_service.dart';
 export 'adb_device_service.dart';
 
@@ -25,11 +24,6 @@ final editorPerformanceServiceProvider = Provider((ref) {
 /// Provider for GhostQAService (Autonomous AI Screen & QA Testing Engine)
 final ghostQAServiceProvider = Provider<GhostQAService>((ref) {
   return GhostQAService.instance;
-});
-
-/// Provider for ShizukuBridge (elevated ADB / root bridge)
-final shizukuBridgeProvider = Provider<ShizukuBridge>((ref) {
-  return ShizukuBridge.instance;
 });
 
 /// Provider for LiveTelemetryService (runtime logs, metrics, terminal monitoring)
