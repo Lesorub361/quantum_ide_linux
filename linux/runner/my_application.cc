@@ -61,13 +61,6 @@ static void my_application_activate(GApplication* application) {
        g_strstr_len(desktop_env, -1, "Droidian") != nullptr)) {
     compact_mode = TRUE;
   }
-#ifdef GDK_WINDOWING_X11
-  GdkScreen* display_screen = gtk_window_get_screen(window);
-  if (GDK_IS_X11_SCREEN(display_screen) &&
-      gdk_screen_get_width(display_screen) <= 900) {
-    compact_mode = TRUE;
-  }
-#endif
 
   int win_width = 1280;
   int win_height = 720;
