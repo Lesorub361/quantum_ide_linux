@@ -24,6 +24,13 @@ class CodeCrafterController extends TextEditingController {
   final Map<int, Set<int>> _highlightIndex = {};
   TextStyle? _highlightStyle;
 
+  String? _cachedHighlightText;
+  String? _cachedHighlightLangId;
+  TextStyle? _cachedHighlightBaseStyle;
+  int? _cachedBracket1;
+  int? _cachedBracket2;
+  TextSpan? _cachedHighlightSpan;
+
   set language(Mode? language) {
     if (language == _language) return;
     if (language != null) {
@@ -375,16 +382,32 @@ class CodeCrafterController extends TextEditingController {
       return TextSpan(text: newText, style: baseStyle);
     }
 
+    if (_cachedHighlightSpan != null &&
+        _cachedHighlightText == newText &&
+        _cachedHighlightLangId == _langId &&
+        _cachedHighlightBaseStyle == baseStyle &&
+        _cachedBracket1 == bracket1 &&
+        _cachedBracket2 == bracket2) {
+      return _cachedHighlightSpan!;
+    }
+
     try {
       final List<Node>? nodes = highlight
           .parse(newText, language: _langId)
           .nodes;
       final Set<int> unmatchedBrackets = _findUnmatchedBrackets(text);
       if (nodes != null) {
-        return TextSpan(
+        final span = TextSpan(
           style: baseStyle,
           children: _convert(nodes, 0, bracket1, bracket2, unmatchedBrackets),
         );
+        _cachedHighlightText = newText;
+        _cachedHighlightLangId = _langId;
+        _cachedHighlightBaseStyle = baseStyle;
+        _cachedBracket1 = bracket1;
+        _cachedBracket2 = bracket2;
+        _cachedHighlightSpan = span;
+        return span;
       }
     } catch (_) {}
 

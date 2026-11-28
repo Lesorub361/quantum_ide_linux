@@ -65,18 +65,22 @@ class AdbDeviceService extends StateNotifier<AdbDeviceState> {
   }
 
   Future<void> init() async {
-    final runtime = _ref.read(runtimeServiceProvider);
-    try {
-      runtime.runCommand(
-        'if [ -f /usr/bin/adb ]; then '
-        'mkdir -p /root/android-sdk/platform-tools && '
-        'cp -f /usr/bin/adb /root/android-sdk/platform-tools/adb && '
-        'chmod +x /root/android-sdk/platform-tools/adb; '
-        'fi 2>/dev/null || true'
-      );
-    } catch (_) {}
+    if (Platform.isAndroid) {
+      final runtime = _ref.read(runtimeServiceProvider);
+      try {
+        runtime.runCommand(
+          'if [ -f /usr/bin/adb ]; then '
+          'mkdir -p /root/android-sdk/platform-tools && '
+          'cp -f /usr/bin/adb /root/android-sdk/platform-tools/adb && '
+          'chmod +x /root/android-sdk/platform-tools/adb; '
+          'fi 2>/dev/null || true'
+        );
+      } catch (_) {}
+    }
     await checkUsbHostSupport();
-    await refreshDevices();
+    if (Platform.isAndroid || await File('/usr/bin/adb').exists()) {
+      await refreshDevices();
+    }
   }
 
   void startPolling({Duration interval = const Duration(seconds: 10)}) {

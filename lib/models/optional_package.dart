@@ -10,6 +10,7 @@ class OptionalPackage {
   final String category;
   final String? version;
   final bool isPreinstalledInImage;
+  final bool androidOnly;
   bool isInstalled;
   bool isInstalling;
 
@@ -22,6 +23,7 @@ class OptionalPackage {
     this.category = 'Tools',
     this.version,
     this.isPreinstalledInImage = false,
+    this.androidOnly = false,
     this.isInstalled = false,
     this.isInstalling = false,
   });
@@ -309,6 +311,7 @@ final defaultPackages = [
     id: 'android-sdk-tools-arm64',
     name: 'SDK Build-Tools Suite (ARM64)',
     version: '34/35/36 + AAPT2',
+    androidOnly: true,
     description: 'Complete native ARM64 Android Build-Tools suite (34.0.0, 35.0.0, 35.0.1, 36.0.0), aapt2, aapt, zipalign, aidl, and ADB',
     command: _sdkToolsArm64Command(),
     icon: LucideIcons.wrench,
@@ -355,6 +358,7 @@ final defaultPackages = [
     id: 'build-fix',
     name: 'Build Environment Fix',
     version: 'v2.7 ARM64',
+    androidOnly: true,
     description: 'Fixes AAPT2 daemon errors, repairs AAPT/zipalign binaries, cleans legacy VM flags, enables AndroidX/Jetifier, and applies NDK & IPv4 Gradle patches',
     command: '$_aptPrefix( if ! ( /usr/bin/aapt2 compile --help 2>&1 | grep -q -- \'--source-path\' ); then echo "Upgrading aapt2 to modern ARM64 binary with --source-path support..." && mkdir -p /tmp/aapt2_download && ( curl -k -fsSL --retry 3 "https://github.com/lzhiyong/android-sdk-tools/releases/download/35.0.2/android-sdk-tools-static-aarch64.zip" -o /tmp/aapt2_download/tools.zip || wget --no-check-certificate -qO /tmp/aapt2_download/tools.zip "https://github.com/lzhiyong/android-sdk-tools/releases/download/35.0.2/android-sdk-tools-static-aarch64.zip" || curl -k -fsSL --retry 3 "https://github.com/Lesorub361/quantum_ide/releases/download/v1.2.32/android-sdk-tools-static-aarch64.zip" -o /tmp/aapt2_download/tools.zip ) && unzip -qo /tmp/aapt2_download/tools.zip build-tools/aapt2 -d /tmp/aapt2_download && chmod +x /tmp/aapt2_download/build-tools/aapt2 && mv /tmp/aapt2_download/build-tools/aapt2 /usr/bin/aapt2 && rm -rf /tmp/aapt2_download && echo "aapt2 successfully upgraded."; fi ) && ( if (/usr/bin/aapt2 compile --help 2>&1 | grep -q -- \'--source-path\'); then find /root/android-sdk -name "aapt2" -exec cp -f /usr/bin/aapt2 {} \\; 2>/dev/null || true; find /root/.gradle -name "aapt2" -exec cp -f /usr/bin/aapt2 {} \\; 2>/dev/null || true; for bt in /root/android-sdk/build-tools/*; do if [ -d "\$bt" ]; then ln -sf /usr/bin/aapt2 "\$bt/aapt2" 2>/dev/null || true; fi; done; fi ) && mkdir -p ~/.gradle /root/.gradle && sed -i \'/extra-gen-snapshot-options/d\' ~/.gradle/gradle.properties /root/.gradle/gradle.properties 2>/dev/null || true && printf "systemProp.java.net.preferIPv4Stack=true\\nandroid.aapt2.daemon=false\\norg.gradle.daemon=false\\norg.gradle.parallel=false\\norg.gradle.workers.max=1\\nandroid.aapt2FromMaven=false\\nandroid.aapt2FromMavenOverride=/usr/bin/aapt2\\nandroid.useAndroidX=true\\nandroid.enableJetifier=true\\n" > ~/.gradle/gradle.properties && cp -f ~/.gradle/gradle.properties /root/.gradle/gradle.properties 2>/dev/null || true && chown -R root:root /root/projects 2>/dev/null || true && chmod -R 755 /root/projects 2>/dev/null || true && git config --global --add safe.directory \'*\' 2>/dev/null || true && (/usr/local/bin/quantum-heal-x64 2>/dev/null || true) && (/usr/local/bin/quantum-patch-ndk 2>/dev/null || true) && (apt-get update -o Acquire::Retries=1 >/dev/null 2>&1 || true) && (apt-get install -y --no-install-recommends zipalign adb apksigner clang lld cmake ninja-build pkg-config libstdc++6 zlib1g zlib1g-dev libncurses6 libtinfo6 libc++1 python3 python3-minimal libpython3-stdlib 2>/dev/null || true) && ([ -x /usr/lib/jvm/java-17-openjdk-arm64/bin/javac ] || [ -x /usr/lib/jvm/java-21-openjdk-arm64/bin/javac ] || apt-get install -y --no-install-recommends openjdk-17-jdk-headless 2>/dev/null || apt-get install -y --no-install-recommends openjdk-21-jdk-headless 2>/dev/null || true) && touch /root/.quantum_build_fix_installed ~/.quantum_build_fix_installed /root/.quantum_flutter_release_fix_installed ~/.quantum_flutter_release_fix_installed 2>/dev/null || true && echo "Fixed global build environment, C++ dependencies, Git directories, disabled AAPT2 daemon, upgraded aapt2 binary, and cleared Gradle cache"',
     icon: LucideIcons.wrench,
@@ -364,6 +368,7 @@ final defaultPackages = [
     id: 'flutter-release-engine',
     name: 'Flutter Release Build Engine (QEMU x86_64)',
     version: 'v2.0 ARM64',
+    androidOnly: true,
     description: 'Enables Flutter Release APK builds on ARM64 by running gen_snapshot through QEMU x86_64 emulator and x64 GLIBC runtime. Prevents app.so missing errors.',
     command: _releaseEngineArm64Command(),
     icon: LucideIcons.rocket,
@@ -373,6 +378,7 @@ final defaultPackages = [
     id: 'flutter-release-fix',
     name: 'Flutter Release APK Fix (x86_64 GLIBC)',
     version: 'v2.0 ARM64',
+    androidOnly: true,
     description: 'Installs QEMU x86_64 emulator, x86_64 glibc, and dynamic linker (/lib64/ld-linux-x86-64.so.2) required to execute Flutter release gen_snapshot',
     command: _releaseEngineArm64Command(),
     icon: LucideIcons.hammer,
@@ -697,6 +703,7 @@ final defaultPackages = [
     id: 'box64-emulator',
     name: 'Box64 (x86_64 Emulator)',
     version: '0.4.5',
+    androidOnly: true,
     description: 'Enables running x86_64 Linux executables with full Vulkan 1.4 and OpenGL hardware acceleration on ARM64 Android',
     command: 'which box64 >/dev/null 2>&1 || (echo "Configuring Box64 ARM64..." && mkdir -p /tmp/box64_dl && (curl -k -fsSL --retry 3 "https://github.com/ryanfortner/box64-debs/releases/download/v0.3.2/box64_0.3.2-1_arm64.deb" -o /tmp/box64_dl/box64.deb || wget --no-check-certificate -qO /tmp/box64_dl/box64.deb "https://github.com/ryanfortner/box64-debs/releases/download/v0.3.2/box64_0.3.2-1_arm64.deb") && (dpkg -i /tmp/box64_dl/box64.deb 2>/dev/null || (dpkg -x /tmp/box64_dl/box64.deb /tmp/box64_dl/pkg && cp -f /tmp/box64_dl/pkg/usr/local/bin/box64 /usr/local/bin/box64 2>/dev/null || cp -f /tmp/box64_dl/pkg/usr/bin/box64 /usr/bin/box64 2>/dev/null)) && chmod +x /usr/local/bin/box64 /usr/bin/box64 2>/dev/null; rm -rf /tmp/box64_dl) || which box64 >/dev/null 2>&1 || (apt-get update -o Acquire::Retries=1 >/dev/null 2>&1 && apt-get install -y --no-install-recommends python3 python3-minimal libpython3-stdlib git cmake ninja-build clang libvulkan-dev libvulkan1 2>/dev/null && rm -rf /tmp/box64 && git clone --depth 1 https://github.com/ptitSeb/box64.git /tmp/box64 && cd /tmp/box64 && mkdir build && cd build && cmake .. -DARM_DYNAREC=ON -DCMAKE_BUILD_TYPE=Release -GNinja && ninja -j2 && ninja install && rm -rf /tmp/box64) || (apt-get install -y --no-install-recommends qemu-user-static 2>/dev/null && ln -sf /usr/bin/qemu-x86_64-static /usr/local/bin/box64 2>/dev/null || true); box64 -v 2>/dev/null || which qemu-x86_64-static 2>/dev/null || echo "Emulator installed"',
     icon: LucideIcons.cpu,
@@ -706,6 +713,7 @@ final defaultPackages = [
     id: 'vulkan-graphics',
     name: 'Vulkan 3D & Mesa Turnip Drivers',
     version: '1.4.304',
+    androidOnly: true,
     description: 'Hardware GPU 3D acceleration for ARM64 Android. Installs Vulkan loader, tools, Turnip Adreno drivers, and Zink',
     command: '${_aptPrefix}apt install -y vulkan-tools libvulkan1 libvulkan-dev mesa-vulkan-drivers libgl1-mesa-dri && (if [ -f /system/lib64/libvulkan.so ]; then mkdir -p /usr/lib/aarch64-linux-gnu && ln -sf /system/lib64/libvulkan.so /usr/lib/aarch64-linux-gnu/libvulkan.so.1 2>/dev/null || true; fi) && vulkaninfo --summary 2>/dev/null || echo "Vulkan 3D graphics stack ready"',
     icon: LucideIcons.zap,
@@ -722,10 +730,10 @@ final defaultPackages = [
   ),
   OptionalPackage(
     id: 'quantum-ide-update',
-    name: 'Quantum IDE: Автообновление & Лекарь SDK',
-    version: '1.2.86',
-    description: 'Пакет в 1 клик: обновляет Quantum IDE с GitHub, автоматически лечит зависимости и проверяет среду разработки',
-    command: 'curl -fsSL https://raw.githubusercontent.com/Lesorub361/quantum_ide/main/scripts/quantum-update.sh | bash',
+    name: 'Quantum IDE: Обновление Linux-версии',
+    version: '1.0.0',
+    description: 'Скачивает актуальный релиз QuantumIDE Linux (.deb / .tar.gz) с GitHub Lesorub361/quantum_ide_linux',
+    command: 'curl -fsSL https://raw.githubusercontent.com/Lesorub361/quantum_ide_linux/main/scripts/quantum-update.sh | bash',
     icon: LucideIcons.sparkles,
     category: 'Tools',
   ),

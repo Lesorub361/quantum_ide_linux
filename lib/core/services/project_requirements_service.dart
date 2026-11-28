@@ -93,7 +93,7 @@ class ProjectRequirementsService {
               requiredPackageIds.add('platform-android-34');
             }
           }
-          if (!hasAnyAndroidBuildTools()) {
+          if (Platform.isAndroid && !hasAnyAndroidBuildTools()) {
             requiredPackageIds.add('android-sdk-tools-arm64');
           }
 
@@ -153,7 +153,7 @@ class ProjectRequirementsService {
             requiredPackageIds.add('platform-android-35');
           }
         }
-        if (!hasAnyAndroidBuildTools()) {
+        if (Platform.isAndroid && !hasAnyAndroidBuildTools()) {
           requiredPackageIds.add('android-sdk-tools-arm64');
         }
         break;
@@ -246,7 +246,7 @@ class ProjectRequirementsService {
       commands.add('echo ">>> Установка: ${pkg.name}..."');
       String cmd = pkg.command;
       if (!Platform.isAndroid) {
-        cmd = cmd.replaceAll('apt install', 'sudo apt install');
+        cmd = PackageService.translateCommandForDesktop(cmd, packageId: pkg.id);
       }
       commands.add('($cmd)');
     }

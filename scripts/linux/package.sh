@@ -47,13 +47,18 @@ cat > "${STAGE}/deb/usr/share/applications/quantum-ide.desktop" <<'EOF'
 [Desktop Entry]
 Type=Application
 Name=QuantumIDE
+GenericName=AI Code IDE
 Comment=AI-powered IDE for Linux desktop and ARM devices
-Exec=quantum-ide
+Exec=quantum-ide %F
+TryExec=quantum-ide
 Icon=quantum-ide
 Terminal=false
 Categories=Development;IDE;
-Keywords=ide;editor;ai;code;
-StartupWMClass=quantum_ide
+Keywords=ide;editor;ai;code;dart;flutter;git;
+StartupWMClass=com.example.quantum_ide
+# Register as a handler for source files and project folders so the app shows
+# up in the file manager's "Open with" dialog.
+MimeType=inode/directory;text/plain;text/x-dart;text/x-chdr;text/x-csrc;text/x-c++src;text/x-python;application/javascript;application/json;text/html;text/css;text/xml;application/x-shellscript;application/x-yaml;application/toml;
 EOF
 
 if [[ -f linux/runner/quantum_ide.png ]]; then
@@ -80,6 +85,27 @@ Description: AI-powered IDE for Linux PCs, ARM boards and Linux phones
  It runs natively on x86_64 PCs, ARM64 single-board computers and
  Linux phones with Phosh/Droidian-like environments.
 EOF
+
+# Refresh desktop/MIME caches after install/removal, otherwise the application
+# is installed but does not appear in "Open with" until the next login.
+cat > "${STAGE}/deb/DEBIAN/postinst" <<'EOF'
+#!/bin/sh
+set -e
+if [ "$1" = "configure" ]; then
+  update-desktop-database /usr/share/applications 2>/dev/null || true
+  if command -v update-icon-caches >/dev/null 2>&1; then
+    update-icon-caches /usr/share/icons/hicolor 2>/dev/null || true
+  fi
+fi
+EOF
+cat > "${STAGE}/deb/DEBIAN/postrm" <<'EOF'
+#!/bin/sh
+set -e
+if [ "$1" = "remove" ]; then
+  update-desktop-database /usr/share/applications 2>/dev/null || true
+fi
+EOF
+chmod 755 "${STAGE}/deb/DEBIAN/postinst" "${STAGE}/deb/DEBIAN/postrm"
 
 dpkg-deb --root-owner-group --build "${STAGE}/deb" "${OUT_DEB}"
 

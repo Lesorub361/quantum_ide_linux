@@ -3,7 +3,20 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 class AppTheme {
-  static ThemeData light(FlexScheme scheme, {Color? customColor}) => FlexThemeData.light(
+  static final Map<String, ThemeData> _lightCache = {};
+  static final Map<String, ThemeData> _darkCache = {};
+
+  static ThemeData light(FlexScheme scheme, {Color? customColor}) {
+    final key = '${scheme.name}_${customColor?.toARGB32() ?? 'none'}';
+    return _lightCache.putIfAbsent(key, () => _buildLight(scheme, customColor: customColor));
+  }
+
+  static ThemeData dark(FlexScheme scheme, {Color? customColor}) {
+    final key = '${scheme.name}_${customColor?.toARGB32() ?? 'none'}';
+    return _darkCache.putIfAbsent(key, () => _buildDark(scheme, customColor: customColor));
+  }
+
+  static ThemeData _buildLight(FlexScheme scheme, {Color? customColor}) => FlexThemeData.light(
         scheme: customColor == null ? scheme : null,
         colorScheme: customColor != null ? ColorScheme.fromSeed(seedColor: customColor, brightness: Brightness.light) : null,
         surfaceMode: FlexSurfaceMode.levelSurfacesLowScaffold,
@@ -53,7 +66,7 @@ class AppTheme {
         ),
       );
 
-  static ThemeData dark(FlexScheme scheme, {Color? customColor}) => FlexThemeData.dark(
+  static ThemeData _buildDark(FlexScheme scheme, {Color? customColor}) => FlexThemeData.dark(
         scheme: customColor == null ? scheme : null,
         colorScheme: customColor != null ? ColorScheme.fromSeed(seedColor: customColor, brightness: Brightness.dark) : null,
         surfaceMode: FlexSurfaceMode.levelSurfacesLowScaffold,

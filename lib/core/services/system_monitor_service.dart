@@ -141,7 +141,8 @@ class SystemMonitorService extends ChangeNotifier {
     if (_lastDiskCheck == null || now.difference(_lastDiskCheck!) > const Duration(seconds: 60)) {
       try {
         if (Platform.isAndroid || Platform.isLinux) {
-          final result = await Process.run('df', ['-k', '/data']).timeout(const Duration(seconds: 2));
+          final mountTarget = Platform.isAndroid ? '/data' : '/';
+          final result = await Process.run('df', ['-k', mountTarget]).timeout(const Duration(seconds: 2));
           if (result.exitCode == 0) {
             final lines = (result.stdout as String).trim().split('\n');
             if (lines.length > 1) {

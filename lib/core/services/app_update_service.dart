@@ -37,15 +37,29 @@ class AppUpdateInfo {
     final rootName = json['versionName']?.toString() ?? '$rootCode';
     final notes = json['notes']?.toString() ?? '';
 
-    // Find artifact
+    // Find artifact (prefer Linux x64/arm64 on Linux desktop)
     final artifacts = json['artifacts'] as Map<String, dynamic>?;
-    final artifact = (artifacts != null ? (artifacts['online'] ?? artifacts['default'] ?? artifacts.values.firstOrNull) : null) ?? json;
+    Map<String, dynamic>? artifact;
+    if (artifacts != null) {
+      if (Platform.isLinux) {
+        final isArm = Platform.version.toLowerCase().contains('arm64') ||
+            Platform.version.toLowerCase().contains('aarch64');
+        artifact = (isArm
+                ? (artifacts['linux_arm64'] ?? artifacts['deb_arm64'])
+                : (artifacts['linux_x64'] ?? artifacts['deb_amd64']))
+            as Map<String, dynamic>?;
+      }
+      artifact ??= (artifacts['online'] ??
+          artifacts['default'] ??
+          artifacts.values.firstOrNull) as Map<String, dynamic>?;
+    }
+    final effective = artifact ?? json;
 
-    final url = (artifact['url'] ?? artifact['apkUrl'])?.toString() ?? '';
-    final sha256 = (artifact['sha256'] ?? '')?.toString().toLowerCase() ?? '';
-    final size = artifact['sizeBytes'] is int
-        ? artifact['sizeBytes'] as int
-        : int.tryParse(artifact['sizeBytes']?.toString() ?? '0') ?? 0;
+    final url = (effective['url'] ?? effective['apkUrl'])?.toString() ?? '';
+    final sha256 = (effective['sha256'] ?? '')?.toString().toLowerCase() ?? '';
+    final size = effective['sizeBytes'] is int
+        ? effective['sizeBytes'] as int
+        : int.tryParse(effective['sizeBytes']?.toString() ?? '0') ?? 0;
 
     return AppUpdateInfo(
       versionCode: rootCode,
@@ -83,8 +97,8 @@ class AppUpdateState {
     this.errorMessage,
     this.statusMessage,
     this.downloadedApkPath,
-    this.currentVersion = '1.2.115',
-    this.currentBuildNumber = '132',
+    this.currentVersion = '1.0.0',
+    this.currentBuildNumber = '1',
   });
 
   bool get hasUpdate => updateInfo != null;
@@ -132,10 +146,27 @@ class AppUpdateService extends StateNotifier<AppUpdateState> {
   ));
 
   static const String githubApiLatestRelease =
-      'https://api.github.com/repos/Lesorub361/quantum_ide/releases/latest';
+      'https://api.github.com/repos/Lesorub361/quantum_ide_linux/releases/latest';
+
+  static const String githubWebLatestRelease =
+      'https://github.com/Lesorub361/quantum_ide_linux/releases/latest';
 
   static const String defaultManifestUrl =
-      'https://raw.githubusercontent.com/Lesorub361/quantum_ide/main/quantum-ide-update.json';
+      'https://raw.githubusercontent.com/Lesorub361/quantum_ide_linux/main/quantum-ide-update.json';
+
+  static bool get _isArm64 {
+    final ver = Platform.version.toLowerCase();
+    return ver.contains('arm64') || ver.contains('aarch64');
+  }
+
+  static String _defaultAssetUrlForTag(String tag) {
+    final cleanVersion = tag.replaceFirst(RegExp(r'^[vV]'), '');
+    if (Platform.isLinux) {
+      final debArch = _isArm64 ? 'arm64' : 'amd64';
+      return 'https://github.com/Lesorub361/quantum_ide_linux/releases/download/$tag/quantum-ide_${cleanVersion}_$debArch.deb';
+    }
+    return 'https://github.com/Lesorub361/quantum_ide_linux/releases/download/$tag/quantum_ide-linux-x64-v$cleanVersion.tar.gz';
+  }
 
   AppUpdateService() : super(const AppUpdateState()) {
     _initCurrentVersion();
@@ -187,7 +218,7 @@ class AppUpdateService extends StateNotifier<AppUpdateState> {
       // 1. Try GitHub Web Releases Redirect (NEVER rate-limited by GitHub API!)
       try {
         final redirectResponse = await _dio.get(
-          'https://github.com/Lesorub361/quantum_ide/releases/latest',
+          githubWebLatestRelease,
           options: Options(
             followRedirects: false,
             validateStatus: (status) => status != null && status >= 200 && status < 400,
@@ -203,11 +234,10 @@ class AppUpdateService extends StateNotifier<AppUpdateState> {
           final tag = targetUrl.split('/releases/tag/').last.trim();
           final cleanVersion = tag.replaceFirst(RegExp(r'^[vV]'), '');
           if (isNewerVersion(cleanVersion, currentVersion)) {
-            final apkUrl =
-                'https://github.com/Lesorub361/quantum_ide/releases/download/$tag/app-arm64-v8a-release.apk';
+            final assetUrl = _defaultAssetUrlForTag(tag);
 
             String detailedNotes = '';
-            int sizeBytes = 30 * 1024 * 1024;
+            int sizeBytes = 40 * 1024 * 1024;
 
             // Try to load detailed release notes from raw manifest (never rate-limited)
             try {
@@ -248,7 +278,7 @@ class AppUpdateService extends StateNotifier<AppUpdateState> {
             final info = AppUpdateInfo(
               versionCode: currentCode + 1,
               versionName: cleanVersion,
-              apkUrl: apkUrl,
+              apkUrl: assetUrl,
               sha256: '',
               sizeBytes: sizeBytes,
               notes: finalNotes,
@@ -275,28 +305,30 @@ class AppUpdateService extends StateNotifier<AppUpdateState> {
           final notes = data['body']?.toString() ?? '';
           final assets = (data['assets'] as List<dynamic>?) ?? [];
 
-          // Look for APK in assets - prioritize arm64-v8a
-          String apkUrl = '';
+          // Look for Linux package in assets (.deb preferred, then .tar.gz)
+          final debArch = _isArm64 ? 'arm64' : 'amd64';
+          final tarArch = _isArm64 ? 'arm64' : 'x64';
+          String assetUrl = '';
           int sizeBytes = 0;
           for (final a in assets) {
             if (a is Map<String, dynamic>) {
               final name = a['name']?.toString() ?? '';
-              if (name.contains('arm64-v8a') && name.endsWith('.apk')) {
-                apkUrl = a['browser_download_url']?.toString() ?? '';
+              if (name.endsWith('_$debArch.deb')) {
+                assetUrl = a['browser_download_url']?.toString() ?? '';
                 sizeBytes = (a['size'] is int) ? a['size'] as int : 0;
                 break;
-              } else if (apkUrl.isEmpty && name.endsWith('.apk') && !name.contains('x86')) {
-                apkUrl = a['browser_download_url']?.toString() ?? '';
+              } else if (assetUrl.isEmpty && name.contains(tarArch) && name.endsWith('.tar.gz')) {
+                assetUrl = a['browser_download_url']?.toString() ?? '';
                 sizeBytes = (a['size'] is int) ? a['size'] as int : 0;
               }
             }
           }
 
-          if (isNewerVersion(cleanVersion, currentVersion) && apkUrl.isNotEmpty) {
+          if (isNewerVersion(cleanVersion, currentVersion) && assetUrl.isNotEmpty) {
             final info = AppUpdateInfo(
               versionCode: currentCode + 1,
               versionName: cleanVersion,
-              apkUrl: apkUrl,
+              apkUrl: assetUrl,
               sha256: '',
               sizeBytes: sizeBytes,
               notes: notes,
@@ -373,7 +405,16 @@ class AppUpdateService extends StateNotifier<AppUpdateState> {
         await updatesDir.create(recursive: true);
       }
 
-      final targetFile = File(p.join(updatesDir.path, 'quantum-ide-${info.versionName}.apk'));
+      final parsedUri = Uri.tryParse(info.apkUrl);
+      final rawName = parsedUri != null && parsedUri.pathSegments.isNotEmpty
+          ? parsedUri.pathSegments.last
+          : '';
+      final fileName = rawName.isNotEmpty
+          ? rawName
+          : (Platform.isLinux
+              ? 'quantum-ide-${info.versionName}.tar.gz'
+              : 'quantum-ide-${info.versionName}.apk');
+      final targetFile = File(p.join(updatesDir.path, fileName));
       final partFile = File('${targetFile.path}.part');
 
       if (await partFile.exists()) {
@@ -430,7 +471,9 @@ class AppUpdateService extends StateNotifier<AppUpdateState> {
         isDownloading: false,
         downloadProgress: 1.0,
         downloadedApkPath: targetFile.path,
-        statusMessage: 'Обновление загружено. Открытие установщика...',
+        statusMessage: Platform.isLinux
+            ? 'Обновление загружено: ${targetFile.path}'
+            : 'Обновление загружено. Открытие установщика...',
       );
 
       // 1. First attempt native direct install on Android
@@ -441,6 +484,12 @@ class AppUpdateService extends StateNotifier<AppUpdateState> {
         );
         if (!installResult.success) {
           await OpenFilex.open(targetFile.path);
+        }
+      } else if (Platform.isLinux) {
+        if (targetFile.path.endsWith('.deb')) {
+          await OpenFilex.open(targetFile.path);
+        } else {
+          await Process.start('xdg-open', [updatesDir.path], mode: ProcessStartMode.detached);
         }
       } else {
         await OpenFilex.open(targetFile.path);

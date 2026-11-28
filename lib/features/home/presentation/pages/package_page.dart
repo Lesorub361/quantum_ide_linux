@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_lucide/flutter_lucide.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -84,17 +85,22 @@ class _PackagePageState extends ConsumerState<PackagePage> with SingleTickerProv
 
     final theme = Theme.of(context);
     
+    final isAndroid = Platform.isAndroid;
     final showCliAgentsHero = (tabType == 'all' || tabType == 'languages_ai') && _searchQuery.isEmpty;
-    final showVulkanHero = (tabType == 'all' || tabType == 'build_system') &&
+    final showVulkanHero = isAndroid &&
+        (tabType == 'all' || tabType == 'build_system') &&
         allPackages.any((p) => p.id == 'vulkan-graphics' && !p.isInstalled) &&
         _searchQuery.isEmpty;
-    final showSdkHero = (tabType == 'all' || tabType == 'build_system') && 
+    final showSdkHero = isAndroid &&
+        (tabType == 'all' || tabType == 'build_system') &&
         allPackages.any((p) => p.id == 'android-sdk' && !p.isInstalled) &&
         _searchQuery.isEmpty;
-    final showFixHero = (tabType == 'all' || tabType == 'build_system') &&
+    final showFixHero = isAndroid &&
+        (tabType == 'all' || tabType == 'build_system') &&
         allPackages.any((p) => p.id == 'build-fix' && !p.isInstalled) &&
         _searchQuery.isEmpty;
-    final showReleaseEngineHero = (tabType == 'all' || tabType == 'build_system') &&
+    final showReleaseEngineHero = isAndroid &&
+        (tabType == 'all' || tabType == 'build_system') &&
         allPackages.any((p) => (p.id == 'flutter-release-engine' || p.id == 'flutter-release-fix') && !p.isInstalled) &&
         _searchQuery.isEmpty;
 
@@ -196,43 +202,45 @@ class _PackagePageState extends ConsumerState<PackagePage> with SingleTickerProv
       backgroundColor: theme.scaffoldBackgroundColor,
       body: Stack(
         children: [
-          // Background decorative gradients for rich premium look
-          Positioned(
-            top: -150,
-            right: -100,
-            child: Container(
-              width: 350,
-              height: 350,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: theme.colorScheme.primary.withValues(alpha: 0.12),
-                boxShadow: [
-                  BoxShadow(
-                    color: theme.colorScheme.primary.withValues(alpha: 0.08),
-                    blurRadius: 100,
-                    spreadRadius: 50,
+          // Background decorative gradients for rich premium look (RadialGradient avoids slow 100px BoxShadow blurs)
+          RepaintBoundary(
+            child: Stack(
+              children: [
+                Positioned(
+                  top: -150,
+                  right: -100,
+                  child: Container(
+                    width: 350,
+                    height: 350,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      gradient: RadialGradient(
+                        colors: [
+                          theme.colorScheme.primary.withValues(alpha: 0.14),
+                          theme.colorScheme.primary.withValues(alpha: 0.0),
+                        ],
+                      ),
+                    ),
                   ),
-                ],
-              ),
-            ),
-          ),
-          Positioned(
-            bottom: -100,
-            left: -150,
-            child: Container(
-              width: 400,
-              height: 400,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: theme.colorScheme.secondary.withValues(alpha: 0.06),
-                boxShadow: [
-                  BoxShadow(
-                    color: theme.colorScheme.secondary.withValues(alpha: 0.04),
-                    blurRadius: 120,
-                    spreadRadius: 60,
+                ),
+                Positioned(
+                  bottom: -100,
+                  left: -150,
+                  child: Container(
+                    width: 400,
+                    height: 400,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      gradient: RadialGradient(
+                        colors: [
+                          theme.colorScheme.secondary.withValues(alpha: 0.08),
+                          theme.colorScheme.secondary.withValues(alpha: 0.0),
+                        ],
+                      ),
+                    ),
                   ),
-                ],
-              ),
+                ),
+              ],
             ),
           ),
           SafeArea(
@@ -417,7 +425,8 @@ class _PackagePageState extends ConsumerState<PackagePage> with SingleTickerProv
         final os = env?['os'] ?? 'Проверка среды...';
         final glibc = env?['glibc'] ?? '...';
         final flutter = env?['flutter'] ?? '...';
-        final needsUpgrade = env?['needsUpgrade'] == 'true';
+        final isDesktopLinux = !Platform.isAndroid;
+        final needsUpgrade = !isDesktopLinux && env?['needsUpgrade'] == 'true';
 
         return Container(
           margin: const EdgeInsets.only(bottom: 16),
@@ -448,9 +457,11 @@ class _PackagePageState extends ConsumerState<PackagePage> with SingleTickerProv
                   const SizedBox(width: 10),
                   Expanded(
                     child: Text(
-                      needsUpgrade
-                          ? 'Доступен переход на Ubuntu 24.04 + Flutter 3.50'
-                          : 'Среда Linux актуальна (Ubuntu 24.04 / GLIBC $glibc)',
+                      isDesktopLinux
+                          ? 'Нативная среда Linux PC ($os)'
+                          : (needsUpgrade
+                              ? 'Доступен переход на Ubuntu 24.04 + Flutter 3.50'
+                              : 'Среда Linux актуальна (Ubuntu 24.04 / GLIBC $glibc)'),
                       style: GoogleFonts.outfit(
                         fontSize: 15,
                         fontWeight: FontWeight.bold,
@@ -467,7 +478,9 @@ class _PackagePageState extends ConsumerState<PackagePage> with SingleTickerProv
               ),
               const SizedBox(height: 6),
               Text(
-                'В базовый образ уже включены: Git, Node.js, Python 3, Clang/CMake, JDK 17 и Flutter.',
+                isDesktopLinux
+                    ? 'Пакеты устанавливаются нативно для вашей системы (~/.local/bin, ~/flutter, ~/Android/Sdk или через системный пакетный менеджер).'
+                    : 'В базовый образ уже включены: Git, Node.js, Python 3, Clang/CMake, JDK 17 и Flutter.',
                 style: GoogleFonts.inter(fontSize: 11.5, color: Colors.white60),
               ),
               if (needsUpgrade) ...[

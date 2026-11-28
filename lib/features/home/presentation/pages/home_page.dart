@@ -1482,6 +1482,8 @@ class _HomePageState extends ConsumerState<HomePage> {
     if (_checkedPackagesPrompt || !mounted) return;
     _checkedPackagesPrompt = true;
 
+    if (!Platform.isAndroid) return;
+
     await Future.delayed(const Duration(milliseconds: 1500));
     if (!mounted) return;
 

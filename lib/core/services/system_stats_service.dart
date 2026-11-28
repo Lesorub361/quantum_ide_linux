@@ -450,29 +450,36 @@ class SystemStatsNotifier extends StateNotifier<SystemStats> {
     final builderCores = builderCpuPercent / 100.0 * _cpuCores;
 
     if (mounted) {
-      state = SystemStats(
-        cpuUsage: cpu,
-        socName: socName,
-        gpuUsage: gpu,
-        gpuName: gpuName,
-        isGpuEstimated: _gpuSysfsBlocked,
-        ramUsage: appRamUsageRatio,
-        ramTotalGB: deviceTotalGB,
-        ramUsedGB: appRamGB,
-        appRamUsedMB: appRamMB,
-        deviceRamAvailableGB: deviceAvailableGB,
-        deviceRamUsedGB: deviceUsedGB,
-        deviceRamUsage: deviceUsage,
-        builderRamMB: builderRamMB,
-        builderCpuPercent: builderCpuPercent,
-        appCpuPercent: appCpuPercent.clamp(0.5, 100.0),
-        builderCores: builderCores,
-        cpuCores: _cpuCores,
-        cpuFreqMhz: cpuFreqMhz,
-        gpuFreqMhz: gpuFreqMhz,
-        isBuilding: isBuilding,
-        processes: processes,
-      );
+      final prev = state;
+      final cpuChanged = (prev.cpuUsage - cpu).abs() >= 0.02;
+      final ramChanged = (prev.appRamUsedMB - appRamMB).abs() >= 4;
+      final buildChanged = prev.isBuilding != isBuilding;
+      final procChanged = fetchProcesses || prev.processes.length != processes.length;
+      if (cpuChanged || ramChanged || buildChanged || procChanged || prev.socName != socName) {
+        state = SystemStats(
+          cpuUsage: cpu,
+          socName: socName,
+          gpuUsage: gpu,
+          gpuName: gpuName,
+          isGpuEstimated: _gpuSysfsBlocked,
+          ramUsage: appRamUsageRatio,
+          ramTotalGB: deviceTotalGB,
+          ramUsedGB: appRamGB,
+          appRamUsedMB: appRamMB,
+          deviceRamAvailableGB: deviceAvailableGB,
+          deviceRamUsedGB: deviceUsedGB,
+          deviceRamUsage: deviceUsage,
+          builderRamMB: builderRamMB,
+          builderCpuPercent: builderCpuPercent,
+          appCpuPercent: appCpuPercent.clamp(0.5, 100.0),
+          builderCores: builderCores,
+          cpuCores: _cpuCores,
+          cpuFreqMhz: cpuFreqMhz,
+          gpuFreqMhz: gpuFreqMhz,
+          isBuilding: isBuilding,
+          processes: processes,
+        );
+      }
     }
 
     try {
@@ -949,7 +956,7 @@ class SystemStatsNotifier extends StateNotifier<SystemStats> {
     String rawSoc = '';
     String platform = '';
 
-    if (!Platform.isWindows && !Platform.isMacOS) {
+    if (Platform.isAndroid) {
       try {
         final resSoc = await Process.run('getprop', ['ro.soc.model']);
         rawSoc = resSoc.stdout.toString().trim();
@@ -1100,45 +1107,7 @@ class SystemStatsNotifier extends StateNotifier<SystemStats> {
 
     try {
       if (Platform.isLinux) {
-        try {
-          final lspci = await Process.run('lspci', []).timeout(const Duration(seconds: 2));
-          if (lspci.exitCode == 0) {
-            final lines = lspci.stdout.toString().split('\n');
-            for (final line in lines) {
-              if (line.contains('VGA compatible controller') ||
-                  line.contains('3D controller') ||
-                  line.contains('Display controller')) {
-                final colonIdx = line.indexOf(':', line.indexOf(':') + 1);
-                if (colonIdx != -1) {
-                  var gpuDesc = line.substring(colonIdx + 1).trim();
-                  gpuDesc = gpuDesc.replaceAll(RegExp(r'\s*\(rev [^)]+\)$'), '').trim();
-                  if (gpuDesc.isNotEmpty) {
-                    _cachedGpuName = gpuDesc;
-                    return _cachedGpuName!;
-                  }
-                }
-              }
-            }
-          }
-        } catch (_) {}
-
-        try {
-          final glx = await Process.run('glxinfo', ['-B']).timeout(const Duration(seconds: 2));
-          if (glx.exitCode == 0) {
-            for (final line in glx.stdout.toString().split('\n')) {
-              final trimmed = line.trim();
-              if (trimmed.startsWith('Device:')) {
-                final val = trimmed.substring(7).trim();
-                if (val.isNotEmpty) {
-                  _cachedGpuName = val;
-                  return _cachedGpuName!;
-                }
-              }
-            }
-          }
-        } catch (_) {}
-
-        // Fallback по /sys/class/drm/card*/device/vendor
+        // Fast sysfs lookup on Linux PC (avoids spawning glxinfo/OpenGL context)
         try {
           final drmDir = Directory('/sys/class/drm');
           if (await drmDir.exists()) {
@@ -1162,9 +1131,11 @@ class SystemStatsNotifier extends StateNotifier<SystemStats> {
             }
           }
         } catch (_) {}
+        _cachedGpuName = 'Linux GPU';
+        return _cachedGpuName!;
       }
 
-      if (!Platform.isWindows) {
+      if (Platform.isAndroid) {
         final res = await Process.run('getprop', ['ro.hardware.egl']);
         final egl = res.stdout.toString().trim().toLowerCase();
         if (egl.contains('adreno')) {

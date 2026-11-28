@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:quantum_ide/core/services/package_service.dart';
 import 'package:quantum_ide/core/services/runtime_service.dart';
+import 'package:quantum_ide/core/utils/platform_utils.dart';
 import 'package:quantum_ide/models/optional_package.dart';
 
 class PackageInstallDialog extends ConsumerStatefulWidget {
@@ -259,70 +260,83 @@ class _PackageInstallDialogState extends ConsumerState<PackageInstallDialog> {
       } else {
         // Desktop Linux/macOS/Windows
         _logs.add('💻 Окружение: Нативная система (${Platform.operatingSystem})');
-        
-        // Adapt command for PC if needed
-        String desktopCmd = command;
-        final isRoot = (Platform.environment['USER'] == 'root') || (Platform.environment['HOME'] == '/root');
 
-        if (widget.package.id == 'claude-code') {
-          desktopCmd = widget.isUpdate
-              ? 'npm update -g @anthropic-ai/claude-code'
-              : 'npm install -g @anthropic-ai/claude-code';
-        } else if (widget.package.id == 'deepseek-harness') {
-          desktopCmd = 'npm install -g @deepseek-ai/dsh@latest && (if [ ! -f /usr/local/bin/dsh ]; then printf "#!/bin/sh\\nexec node /usr/local/lib/nodejs/lib/node_modules/@deepseek-ai/dsh/lib/bin.js \\"\$@\\"\\n" > /usr/local/bin/dsh && chmod +x /usr/local/bin/dsh; fi)';
-        } else if (widget.package.id == 'antigravity-cli') {
-          final isArm = Platform.version.toLowerCase().contains('arm') || Platform.version.toLowerCase().contains('aarch64');
-          final url = isArm
-              ? 'https://storage.googleapis.com/antigravity-public/antigravity-cli/1.1.27-5211191891591168/linux-arm/cli_linux_arm64.tar.gz'
-              : 'https://storage.googleapis.com/antigravity-public/antigravity-cli/1.1.27-5211191891591168/linux-x64/cli_linux_x64.tar.gz';
-          desktopCmd = 'mkdir -p ~/.local/bin /tmp/agy_dl && curl -fL --retry 3 "$url" | tar -xz -C /tmp/agy_dl && (mv /tmp/agy_dl/antigravity ~/.local/bin/agy 2>/dev/null || mv /tmp/agy_dl/antigravity /usr/local/bin/agy 2>/dev/null || true) && (chmod +x ~/.local/bin/agy 2>/dev/null || true) && (chmod +x /usr/local/bin/agy 2>/dev/null || true) && rm -rf /tmp/agy_dl && agy --version';
-        } else if (!isRoot) {
-          const lockMarker = 'ca-certificates 2>/dev/null || true ; ';
-          if (desktopCmd.contains(lockMarker)) {
-            final idx = desktopCmd.indexOf(lockMarker);
-            desktopCmd = desktopCmd.substring(idx + lockMarker.length);
-          } else if (desktopCmd.contains('kill -9 \$(pgrep')) {
-            final parts = desktopCmd.split(' ; ');
-            desktopCmd = parts.where((p) => 
-              !p.contains('pgrep') && 
-              !p.contains('/var/lib/') && 
-              !p.contains('/var/cache/') && 
-              !p.contains('dpkg --configure') &&
-              !p.contains('export HOME=/root') &&
-              !p.contains('export USER=root')
-            ).join(' ; ');
-          }
-          desktopCmd = desktopCmd.replaceAll('apt update', '(sudo apt-get update -o Acquire::Retries=1 2>/dev/null || sudo apt update 2>/dev/null || true)')
-                                 .replaceAll('apt install', 'sudo apt install')
-                                 .replaceAll('/root/android-sdk', '~/Android/Sdk')
-                                 .replaceAll('/root/flutter', '~/flutter')
-                                 .replaceAll('/root/.bashrc', '~/.bashrc')
-                                 .replaceAll('/root/.profile', '~/.profile')
-                                 .replaceAll('/root/projects', '~/projects')
-                                 .replaceAll('/root/', '~/')
-                                 .replaceAll('npm install -g', 'sudo npm install -g')
-                                 .replaceAll('npm i -g', 'sudo npm i -g')
-                                 .replaceAll('| bash', '| sudo bash')
-                                 .replaceAll('cp {} /usr/bin/', 'sudo cp {} /usr/bin/')
-                                 .replaceAll('cp {} /usr/lib/', 'sudo cp {} /usr/lib/')
-                                 .replaceAll('chmod +x /usr/bin/', 'sudo chmod +x /usr/bin/')
-                                 .replaceAll('ln -sf ', 'sudo ln -sf ')
-                                 .replaceAll('chown -R root:root', 'chown -R \$(id -u):\$(id -g)');
-        }
+        final desktopCmd = PackageService.translateCommandForDesktop(
+          command,
+          packageId: widget.package.id,
+          isUpdate: widget.isUpdate,
+        );
 
         final env = Map<String, String>.from(Platform.environment);
-        final home = Platform.environment['HOME'] ?? '';
-        final nvmBin = '$home/.config/nvm/versions/node/v22.18.0/bin';
-        final localBin = '$home/.local/bin';
-        env['PATH'] = '/usr/local/lib/nodejs/bin:/usr/local/bin:/root/.local/bin:$localBin:$nvmBin:${env['PATH'] ?? ''}';
+        final pathParts = <String>{
+          ...PlatformUtils.commonBinaryDirs,
+          if ((env['PATH'] ?? '').isNotEmpty) ...env['PATH']!.split(':'),
+        };
+        env['PATH'] = pathParts.join(':');
 
         _logs.add('\$ $desktopCmd\n');
 
-        _process = await Process.start(
-          'bash',
-          ['-c', desktopCmd],
-          environment: env,
-        );
+        final isRoot = (Platform.environment['USER'] == 'root') ||
+            (Platform.environment['HOME'] == '/root');
+        final needsSudo = Platform.isLinux &&
+            !isRoot &&
+            RegExp(r'(^|\s|&&|\|)sudo\s').hasMatch(desktopCmd);
+
+        String? sudoPassword;
+        bool usePkexec = false;
+        if (needsSudo) {
+          bool hasPasswordlessSudo = false;
+          try {
+            final check = await Process.run('sudo', ['-n', 'true']);
+            hasPasswordlessSudo = check.exitCode == 0;
+          } catch (_) {}
+
+          if (!hasPasswordlessSudo) {
+            if (await File('/usr/bin/pkexec').exists()) {
+              usePkexec = true;
+            } else if (mounted) {
+              sudoPassword = await _promptSudoPassword();
+              if (sudoPassword == null) {
+                if (mounted) {
+                  setState(() {
+                    _isRunning = false;
+                    _isSuccess = false;
+                    _errorMessage = 'Установка отменена пользователем (требуется пароль sudo)';
+                    _logs.add('🛑 $_errorMessage');
+                  });
+                }
+                return;
+              }
+            }
+          }
+        }
+
+        if (usePkexec) {
+          final stripped = desktopCmd.replaceAll(RegExp(r'\bsudo\s+(-E\s+)?'), '');
+          _process = await Process.start(
+            'pkexec',
+            ['bash', '-c', stripped],
+            environment: env,
+          );
+        } else if (sudoPassword != null) {
+          final withStdinSudo = desktopCmd.replaceAll(
+            RegExp(r'\bsudo\s+'),
+            'sudo -S -p "" ',
+          );
+          _process = await Process.start(
+            'bash',
+            ['-c', withStdinSudo],
+            environment: env,
+          );
+          _process!.stdin.writeln(sudoPassword);
+          await _process!.stdin.flush();
+        } else {
+          _process = await Process.start(
+            'bash',
+            ['-c', desktopCmd],
+            environment: env,
+          );
+        }
 
         _process!.stdout
             .transform(utf8.decoder)
@@ -385,6 +399,58 @@ class _PackageInstallDialogState extends ConsumerState<PackageInstallDialog> {
         _scrollToBottom();
       }
     }
+  }
+
+  Future<String?> _promptSudoPassword() async {
+    final controller = TextEditingController();
+    final result = await showDialog<String>(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: const Color(0xFF161B26),
+        title: Text(
+          'Требуются права администратора (sudo)',
+          style: GoogleFonts.inter(fontSize: 15, fontWeight: FontWeight.bold, color: Colors.white),
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Для установки системного пакета «${widget.package.name}» введите пароль пользователя:',
+              style: GoogleFonts.inter(fontSize: 12.5, color: Colors.white70),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: controller,
+              obscureText: true,
+              autofocus: true,
+              style: GoogleFonts.jetBrainsMono(color: Colors.white, fontSize: 13),
+              decoration: InputDecoration(
+                hintText: 'Пароль sudo',
+                hintStyle: const TextStyle(color: Colors.white38),
+                filled: true,
+                fillColor: const Color(0xFF0D1017),
+                border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+              ),
+              onSubmitted: (val) => Navigator.of(ctx).pop(val),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(null),
+            child: const Text('Отмена'),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.of(ctx).pop(controller.text),
+            child: const Text('Продолжить'),
+          ),
+        ],
+      ),
+    );
+    controller.dispose();
+    return result;
   }
 
   void _stopProcess() {
