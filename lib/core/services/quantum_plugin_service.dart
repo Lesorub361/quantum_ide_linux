@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' as p;
 import 'package:quantum_ide/core/services/workspace_service.dart';
 import 'package:quantum_ide/core/utils/file_icon_helper.dart';
+import 'package:quantum_ide/core/utils/platform_utils.dart';
 
 /// Icon & color configuration for custom file/folder rules.
 class CustomIconDef {
@@ -759,7 +760,9 @@ class QuantumPluginService extends StateNotifier<QuantumPluginState> {
     return Directory(p.join(ws, '.quantum', 'plugins'));
   }
 
-  Directory get _globalPluginsDirectory => Directory('/root/.quantum/plugins');
+  Directory get _globalPluginsDirectory => PlatformUtils.isDesktop
+      ? Directory(p.join(PlatformUtils.desktopDataDir, 'plugins'))
+      : Directory('/root/.quantum/plugins');
   Directory get _sdcardPluginsDirectory => Directory('/sdcard/QuantumIDE/.quantum/plugins');
 
   /// Set up file system watchers on plugin directories so changes made
@@ -768,17 +771,17 @@ class QuantumPluginService extends StateNotifier<QuantumPluginState> {
     _wsWatcherSub?.cancel();
     _globalWatcherSub?.cancel();
 
-    if (wsDir != null && wsDir.existsSync()) {
-      try {
+    try {
+      if (wsDir != null && wsDir.existsSync()) {
         _wsWatcherSub = wsDir.watch().listen((_) => _onFsEvent());
-      } catch (_) {}
-    }
+      }
+    } catch (_) {}
 
-    if (_globalPluginsDirectory.existsSync()) {
-      try {
+    try {
+      if (_globalPluginsDirectory.existsSync()) {
         _globalWatcherSub = _globalPluginsDirectory.watch().listen((_) => _onFsEvent());
-      } catch (_) {}
-    }
+      }
+    } catch (_) {}
   }
 
   void _onFsEvent() {
@@ -838,23 +841,25 @@ class QuantumPluginService extends StateNotifier<QuantumPluginState> {
       }
     } catch (_) {}
 
-    // 3. Load from /sdcard/QuantumIDE/.quantum/plugins/ if accessible
-    try {
-      if (await _sdcardPluginsDirectory.exists()) {
-        final files = _sdcardPluginsDirectory.listSync().whereType<File>().where((f) => f.path.endsWith('.json'));
-        for (final file in files) {
-          try {
-            final content = await file.readAsString();
-            final jsonMap = jsonDecode(content) as Map<String, dynamic>;
-            final plugin = QuantumPlugin.fromJson(jsonMap, filePath: file.path);
-            if (!loadedIds.contains(plugin.id)) {
-              loaded.add(plugin);
-              loadedIds.add(plugin.id);
-            }
-          } catch (_) {}
+    // 3. Load from /sdcard/QuantumIDE/.quantum/plugins/ if accessible (Android only)
+    if (Platform.isAndroid) {
+      try {
+        if (await _sdcardPluginsDirectory.exists()) {
+          final files = _sdcardPluginsDirectory.listSync().whereType<File>().where((f) => f.path.endsWith('.json'));
+          for (final file in files) {
+            try {
+              final content = await file.readAsString();
+              final jsonMap = jsonDecode(content) as Map<String, dynamic>;
+              final plugin = QuantumPlugin.fromJson(jsonMap, filePath: file.path);
+              if (!loadedIds.contains(plugin.id)) {
+                loaded.add(plugin);
+                loadedIds.add(plugin.id);
+              }
+            } catch (_) {}
+          }
         }
-      }
-    } catch (_) {}
+      } catch (_) {}
+    }
 
     state = state.copyWith(plugins: loaded, isLoading: false);
     _updateCustomIconRegistry();

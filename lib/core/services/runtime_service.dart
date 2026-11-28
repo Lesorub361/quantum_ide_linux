@@ -1857,8 +1857,8 @@ fi
       final termFetchTargets = [
         p.join(_filesDir, 'rootfs', 'ubuntu', 'usr', 'local', 'bin', 'term-fetch'),
         p.join(_filesDir, 'rootfs', 'ubuntu', 'usr', 'bin', 'term-fetch'),
-        '/usr/local/bin/term-fetch',
-        '/usr/bin/term-fetch',
+        if (Platform.isAndroid) '/usr/local/bin/term-fetch',
+        if (Platform.isAndroid) '/usr/bin/term-fetch',
       ];
       for (final targetPath in termFetchTargets) {
         try {
@@ -1873,9 +1873,7 @@ fi
       try {
         final bashrcTargets = [
           bashrc,
-          File('/root/.bashrc'),
-          if (Platform.isLinux && Platform.environment['HOME'] != null)
-            File(p.join(Platform.environment['HOME']!, '.bashrc')),
+          if (Platform.isAndroid) File('/root/.bashrc'),
         ];
         final finalBashrc = '$bashrcHashLine\n${bashrcContent.replaceAll('\r', '')}';
         for (final target in bashrcTargets) {
@@ -1888,9 +1886,7 @@ fi
 
         final zshrcTargets = [
           File('$_filesDir/rootfs/ubuntu/root/.zshrc'),
-          File('/root/.zshrc'),
-          if (Platform.isLinux && Platform.environment['HOME'] != null)
-            File(p.join(Platform.environment['HOME']!, '.zshrc')),
+          if (Platform.isAndroid) File('/root/.zshrc'),
         ];
         const zshrcContent = r'''
 export ANDROID_HOME=/root/android-sdk
@@ -2288,9 +2284,7 @@ fi
 
         final inputrcTargets = [
           File('$_filesDir/rootfs/ubuntu/root/.inputrc'),
-          File('/root/.inputrc'),
-          if (Platform.isLinux && Platform.environment['HOME'] != null)
-            File(p.join(Platform.environment['HOME']!, '.inputrc')),
+          if (Platform.isAndroid) File('/root/.inputrc'),
         ];
         for (final inputrc in inputrcTargets) {
           try {

@@ -27,12 +27,10 @@ class AnalysisService {
   }
 
   void triggerAnalysis({bool immediate = false, bool force = false}) {
-    // On mobile/tablet (Android/iOS), LspService (dart language-server) already provides
-    // real-time diagnostics for open files. Spawning a separate `dart analyze .` VM on every edit
-    // consumes an extra 600+ MB of RAM and saturates CPU in PRoot — unless explicitly requested (`force: true`).
-    if (!force &&
-        (defaultTargetPlatform == TargetPlatform.android ||
-            defaultTargetPlatform == TargetPlatform.iOS)) {
+    // LspService (dart language-server) already provides real-time diagnostics for open files.
+    // Spawning a separate `dart analyze .` VM on every edit consumes 600+ MB of RAM
+    // and saturates CPU — unless explicitly requested (`force: true`).
+    if (!force) {
       return;
     }
     _debounceTimer?.cancel();
